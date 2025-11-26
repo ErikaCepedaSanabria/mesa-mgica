@@ -1,26 +1,31 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { useKV } from '@github/spark/hooks';
-import { ForkKnife, Plus } from '@phosphor-icons/react';
+import { ForkKnife, Plus, Gear } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
 import { Toaster, toast } from 'sonner';
 import { ReservationCard } from '@/components/ReservationCard';
 import { ReservationForm } from '@/components/ReservationForm';
 import { EmptyState } from '@/components/EmptyState';
+import { TableSettings } from '@/components/TableSettings';
 import { Reservation, NewReservation } from '@/lib/types';
 import { generateId, sortReservationsByDateTime, filterReservationsByStatus } from '@/lib/reservations';
 
 function App() {
   const [reservations, setReservations] = useKV<Reservation[]>('restaurant-reservations', []);
+  const [totalTables, setTotalTables] = useKV<number>('restaurant-total-tables', 20);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [editingReservation, setEditingReservation] = useState<Reservation | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [reservationToDelete, setReservationToDelete] = useState<string | null>(null);
   const [filterTab, setFilterTab] = useState<'all' | 'current' | 'past'>('current');
 
   const reservationsList = reservations || [];
+  const tableCount = totalTables || 20;
 
   const handleCreateReservation = (newReservation: NewReservation) => {
     setReservations((current) => [
@@ -100,6 +105,13 @@ function App() {
     setEditingReservation(null);
   };
 
+  const handleSaveTables = (tables: number) => {
+    setTotalTables(tables);
+    toast.success('Configuración actualizada', {
+      description: `Ahora tienes ${tables} ${tables === 1 ? 'mesa disponible' : 'mesas disponibles'}`
+    });
+  };
+
   const filteredReservations = filterReservationsByStatus(reservationsList, filterTab);
   const sortedReservations = sortReservationsByDateTime(filteredReservations);
 
@@ -122,14 +134,28 @@ function App() {
               </div>
             </div>
             
-            <Button
-              size="lg"
-              onClick={() => setIsFormOpen(true)}
-              className="bg-accent text-accent-foreground hover:bg-accent/90 flex items-center gap-2"
-            >
-              <Plus size={20} weight="bold" />
-              <span>Nueva Reserva</span>
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={() => setIsSettingsOpen(true)}
+                className="flex items-center gap-2"
+              >
+                <Gear size={20} />
+                <span className="hidden sm:inline">Mesas</span>
+                <Badge variant="secondary" className="ml-1">
+                  {tableCount}
+                </Badge>
+              </Button>
+              <Button
+                size="lg"
+                onClick={() => setIsFormOpen(true)}
+                className="bg-accent text-accent-foreground hover:bg-accent/90 flex items-center gap-2"
+              >
+                <Plus size={20} weight="bold" />
+                <span>Nueva Reserva</span>
+              </Button>
+            </div>
           </div>
           
           {reservationsList.length > 0 && (
@@ -169,6 +195,15 @@ function App() {
         onClose={handleCloseForm}
         onSubmit={editingReservation ? handleUpdateReservation : handleCreateReservation}
         editingReservation={editingReservation}
+        allReservations={reservationsList}
+        totalTables={tableCount}
+      />
+
+      <TableSettings
+        open={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        totalTables={tableCount}
+        onSave={handleSaveTables}
       />
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

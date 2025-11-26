@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { CalendarDots, Clock, Users, Phone, Envelope, NotePencil, X } from '@phosphor-icons/react';
+import { CalendarDots, Clock, Users, Phone, Envelope, NotePencil, X, Armchair, Warning } from '@phosphor-icons/react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,8 +9,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Reservation, NewReservation } from '@/lib/types';
-import { generateTimeSlots, formatShortDate } from '@/lib/reservations';
+import { generateTimeSlots, formatShortDate, getAvailableTables, isTimeSlotAvailable } from '@/lib/reservations';
 import { es } from 'date-fns/locale';
 
 interface ReservationFormProps {
@@ -18,9 +19,11 @@ interface ReservationFormProps {
   onClose: () => void;
   onSubmit: (reservation: NewReservation) => void;
   editingReservation?: Reservation | null;
+  allReservations: Reservation[];
+  totalTables: number;
 }
 
-export function ReservationForm({ open, onClose, onSubmit, editingReservation }: ReservationFormProps) {
+export function ReservationForm({ open, onClose, onSubmit, editingReservation, allReservations, totalTables }: ReservationFormProps) {
   const [formData, setFormData] = useState<NewReservation>({
     name: '',
     email: '',
@@ -33,8 +36,30 @@ export function ReservationForm({ open, onClose, onSubmit, editingReservation }:
   
   const [selectedDate, setSelectedDate] = useState<Date | undefined>();
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [availabilityWarning, setAvailabilityWarning] = useState<string>('');
   
   const timeSlots = generateTimeSlots();
+  
+  useEffect(() => {
+    if (formData.date && formData.time) {
+      const available = getAvailableTables(
+        allReservations,
+        formData.date,
+        formData.time,
+        totalTables
+      );
+      
+      if (available === 0) {
+        setAvailabilityWarning('⚠️ No hay mesas disponibles para este horario');
+      } else if (available <= 3) {
+        setAvailabilityWarning(`⚠️ Solo quedan ${available} ${available === 1 ? 'mesa disponible' : 'mesas disponibles'}`);
+      } else {
+        setAvailabilityWarning('');
+      }
+    } else {
+      setAvailabilityWarning('');
+    }
+  }, [formData.date, formData.time, allReservations, totalTables]);
   
   useEffect(() => {
     if (editingReservation) {
@@ -94,6 +119,13 @@ export function ReservationForm({ open, onClose, onSubmit, editingReservation }:
     
     if (formData.guests < 1) {
       newErrors.guests = 'Debe ser al menos 1 persona';
+    }
+    
+    if (formData.date && formData.time) {
+      const excludeId = editingReservation?.id;
+      if (!isTimeSlotAvailable(allReservations, formData.date, formData.time, totalTables, excludeId)) {
+        newErrors.time = 'No hay mesas disponibles para este horario';
+      }
     }
     
     setErrors(newErrors);
@@ -255,19 +287,44 @@ export function ReservationForm({ open, onClose, onSubmit, editingReservation }:
                 <Clock size={16} />
                 HORARIO
               </Label>
+              {availabilityWarning && (
+                <Alert className={availabilityWarning.includes('No hay') ? 'border-destructive' : 'border-amber-500'}>
+                  <Warning className="h-4 w-4" />
+                  <AlertDescription className="text-sm">
+                    {availabilityWarning}
+                  </AlertDescription>
+                </Alert>
+              )}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-48 overflow-y-auto p-2 border rounded-md">
-                {timeSlots.map(slot => (
-                  <Button
-                    key={slot}
-                    type="button"
-                    variant={formData.time === slot ? 'default' : 'outline'}
-                    size="sm"
-                    onClick={() => setFormData(prev => ({ ...prev, time: slot }))}
-                    className="w-full"
-                  >
-                    {slot}
-                  </Button>
-                ))}
+                {timeSlots.map(slot => {
+                  const available = formData.date ? getAvailableTables(
+                    allReservations,
+                    formData.date,
+                    slot,
+                    totalTables
+                  ) : totalTables;
+                  const isUnavailable = available === 0;
+                  
+                  return (
+                    <div key={slot} className="relative">
+                      <Button
+                        type="button"
+                        variant={formData.time === slot ? 'default' : 'outline'}
+                        size="sm"
+                        onClick={() => setFormData(prev => ({ ...prev, time: slot }))}
+                        className="w-full"
+                        disabled={isUnavailable}
+                      >
+                        {slot}
+                      </Button>
+                      {formData.date && available > 0 && available <= 3 && (
+                        <span className="absolute -top-1 -right-1 bg-amber-500 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center">
+                          {available}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               {errors.time && (
                 <p className="text-sm text-destructive">{errors.time}</p>

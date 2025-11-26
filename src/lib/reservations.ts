@@ -107,3 +107,50 @@ export function isPastReservation(reservation: Reservation): boolean {
   const resDate = new Date(`${reservation.date} ${reservation.time}`);
   return resDate < new Date();
 }
+
+export function getReservationsForTimeSlot(
+  reservations: Reservation[],
+  date: string,
+  time: string
+): Reservation[] {
+  return reservations.filter(
+    r => r.date === date && 
+         r.time === time && 
+         r.status !== 'cancelled' &&
+         r.status !== 'completed'
+  );
+}
+
+export function isTimeSlotAvailable(
+  reservations: Reservation[],
+  date: string,
+  time: string,
+  totalTables: number,
+  excludeReservationId?: string
+): boolean {
+  const activeReservations = reservations.filter(
+    r => r.date === date && 
+         r.time === time && 
+         r.status !== 'cancelled' &&
+         r.status !== 'completed' &&
+         r.id !== excludeReservationId
+  );
+  
+  return activeReservations.length < totalTables;
+}
+
+export function getAvailableTables(
+  reservations: Reservation[],
+  date: string,
+  time: string,
+  totalTables: number
+): number {
+  const activeReservations = reservations.filter(
+    r => r.date === date && 
+         r.time === time && 
+         r.status !== 'cancelled' &&
+         r.status !== 'completed'
+  );
+  
+  return totalTables - activeReservations.length;
+}
